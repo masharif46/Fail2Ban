@@ -192,6 +192,17 @@ $(journalctl -u fail2ban --no-pager -n 40 2>&1 || true)"
   fi
 }
 
+wait_for_fail2ban() {
+  local attempt
+  for ((attempt = 1; attempt <= 30; attempt++)); do
+    if fail2ban-client status >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
 if [[ -e "$BASE_DEST" ]]; then
   BASE_EXISTED=1
   BASE_BACKUP="${BASE_DEST}.backup.${BACKUP_SUFFIX}"
@@ -242,8 +253,9 @@ if ! systemctl restart fail2ban; then
   report_startup_failure
   fail "Could not start or restart Fail2Ban"
 fi
-if ! fail2ban-client status; then
+if ! wait_for_fail2ban; then
   report_startup_failure
-  fail "Fail2Ban did not respond after startup"
+  fail "Fail2Ban did not become ready within 30 seconds"
 fi
+fail2ban-client status
 info "Fail2Ban is installed and running. Review each enabled jail and its logs before relying on it."
