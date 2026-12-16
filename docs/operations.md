@@ -20,6 +20,8 @@ sudo ./scripts/install.sh
 
 It detects Debian/Ubuntu and RHEL-compatible OS families, installs the package, backs up any prior installer-managed file, deploys the baseline, validates the merged configuration, and starts Fail2Ban. It leaves a pre-existing `/etc/fail2ban/jail.local` untouched. Because Fail2Ban loads this baseline as a `.conf` drop-in before `jail.local` and `.local` drop-ins, site-specific settings can override it.
 
+If configuration validation or service startup fails, the installer restores its previous managed drop-ins. The Fail2Ban package remains installed; inspect the reported error and service journal before retrying.
+
 To enable optional jails, select only services installed on the host:
 
 ```sh

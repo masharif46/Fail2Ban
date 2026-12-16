@@ -12,6 +12,7 @@ readonly BASE_DEST
 
 DRY_RUN=0
 SERVICES_CSV=""
+SERVICES_OPTION_SET=0
 BACKUP_SUFFIX="$(date -u +%Y%m%dT%H%M%SZ).$$"
 BASE_BACKUP=""
 PROFILE_BACKUP=""
@@ -67,6 +68,7 @@ while (($#)); do
     --enable-services)
       (($# >= 2)) || fail "--enable-services requires a comma-separated jail list"
       SERVICES_CSV="$2"
+      SERVICES_OPTION_SET=1
       shift 2
       ;;
     -h|--help)
@@ -78,6 +80,10 @@ while (($#)); do
       ;;
   esac
 done
+
+if (( SERVICES_OPTION_SET )) && [[ -z "$SERVICES_CSV" ]]; then
+  fail "--enable-services requires at least one jail name"
+fi
 
 [[ -r /etc/os-release ]] || fail "Cannot identify this OS: /etc/os-release is missing"
 # shellcheck disable=SC1091
@@ -177,6 +183,20 @@ restore_file() {
   fi
 }
 
+restore_managed_config() {
+  info "Restoring the previous installer-managed configuration."
+  restore_file "$BASE_DEST" "$BASE_BACKUP" "$BASE_EXISTED"
+  if (( ${#SELECTED_SERVICES[@]} )); then
+    restore_file "$SERVICES_PROFILE" "$PROFILE_BACKUP" "$PROFILE_EXISTED"
+  fi
+}
+
+restart_restored_config() {
+  if ! systemctl restart fail2ban || ! wait_for_fail2ban; then
+    info "Fail2Ban did not become ready with the restored configuration; inspect the service journal."
+  fi
+}
+
 report_startup_failure() {
   local details
   details="$(systemctl status fail2ban --no-pager --full 2>&1 || true)
@@ -225,7 +245,7 @@ install -D -m 0644 "$BASE_CONFIG" "$BASE_DEST"
 if (( ${#SELECTED_SERVICES[@]} )); then
   profile_tmp="$(mktemp /etc/fail2ban/jail.d/.fail2ban-baseline-services.XXXXXX)"
   {
-  printf '# Managed by %s; rerun the installer with the desired jail list to update.\n' "$0"
+    printf '# Managed by %s; rerun the installer with the desired jail list to update.\n' "$0"
     for service in "${ALLOWED_SERVICES[@]}"; do
       if [[ -n "${SELECTED_SERVICES[$service]:-}" ]]; then
         printf '\n[%s]\nenabled = true\n' "$service"
@@ -238,23 +258,25 @@ fi
 
 if ! fail2ban-client --test; then
   info "Configuration validation failed; restoring previous repository-managed overrides."
-  restore_file "$BASE_DEST" "$BASE_BACKUP" "$BASE_EXISTED"
-  if (( ${#SELECTED_SERVICES[@]} )); then
-    restore_file "$SERVICES_PROFILE" "$PROFILE_BACKUP" "$PROFILE_EXISTED"
-  fi
+  restore_managed_config
   fail "Fail2Ban configuration is invalid. Review the error above and host-specific log paths."
 fi
 
 if ! systemctl enable fail2ban; then
   report_startup_failure
+  restore_managed_config
   fail "Could not enable the Fail2Ban service"
 fi
 if ! systemctl restart fail2ban; then
   report_startup_failure
+  restore_managed_config
+  restart_restored_config
   fail "Could not start or restart Fail2Ban"
 fi
 if ! wait_for_fail2ban; then
   report_startup_failure
+  restore_managed_config
+  restart_restored_config
   fail "Fail2Ban did not become ready within 30 seconds"
 fi
 fail2ban-client status
