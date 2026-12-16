@@ -83,7 +83,8 @@ done
 # shellcheck disable=SC1091
 . /etc/os-release
 OS_ID="${ID,,}"
-OS_LIKE="${ID_LIKE,,}"
+OS_LIKE="${ID_LIKE:-}"
+OS_LIKE="${OS_LIKE,,}"
 OS_NAME="${PRETTY_NAME:-$ID}"
 
 PACKAGE_MANAGER=""
