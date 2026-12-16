@@ -1,44 +1,80 @@
+# Fail2Ban SSH protection
 
-# Fail2Ban
+This repository provides a starter Fail2Ban configuration for reducing SSH password-guessing attempts on a Linux server. Fail2Ban watches authentication events and asks the host firewall to block source addresses after repeated failures.
 
-###
-Fail2ban is an open-source software that actively scans the servers log files in real-time for any brute force login attempts, and if found, summarily blocks the attack using the servers firewall software (firewalld or iptables). Fail2Ban runs as a background process and continuously scans the log files for unusual login patterns and security breach attempts 
-###
+The example targets systemd-based Debian/Ubuntu and RHEL-family systems (such as Rocky Linux, AlmaLinux, and current RHEL). Package names, SSH log sources, and firewall integrations vary by distribution. CentOS 7 is end of life; do not use its installation instructions for a new server.
 
-Install Fail2Ban on CentOS 7
+## What is included
 
-yum install epel-release
+- `jail.local` — an SSH jail with conservative retry limits, a temporary ban, and escalating bans for repeat offenders.
 
-yum install fail2ban fail2ban-systemd
+The configuration uses the systemd journal backend and the firewall action supplied by the installed Fail2Ban package. This assumes SSH authentication messages are available in the system journal and that the SSH service is named `sshd` for the jail filter.
 
-yum update -y selinux-policy*
+## Install
 
-cp -pf /etc/fail2ban/jail.conf /etc/fail2ban/jail.local  or  upload jail.local file in /etc/fail2ban/
+Install Fail2Ban using your distribution's supported package manager. For example:
 
+### Debian or Ubuntu
 
-systemctl enable firewalld
-systemctl start firewalld
+```sh
+sudo apt update
+sudo apt install fail2ban
+```
 
-systemctl enable fail2ban
-systemctl start fail2ban 
+### RHEL family
 
+```sh
+sudo dnf install fail2ban
+```
 
-Tracking Failed login entries 
+Some RHEL-family releases provide Fail2Ban through an additional repository. Follow the package guidance for your specific release if `dnf` cannot find it.
 
-cat /var/log/secure | grep 'Failed password'
+Ensure the server's firewall is enabled and managed by the firewall software expected by the installed Fail2Ban package. Avoid enabling a second firewall manager alongside the one already managing the host.
 
+## Configure
 
-Checking the banned IPs by Fail2Ban
+Review `jail.local`, then install it as a local override:
 
-iptables -L -n
+```sh
+sudo install -m 0644 jail.local /etc/fail2ban/jail.local
+```
 
-Check the Fal2Ban Status
+If `/etc/fail2ban/jail.local` already exists, back it up before replacing it. Check the file for any local settings you need to retain.
 
-fail2ban-client status
+The sample does not enable email notifications. If you need notifications, configure an email action and a working mail transport explicitly; placeholder addresses are not usable settings.
 
+## Start and check Fail2Ban
 
-Unbanning an IP address
+```sh
+sudo systemctl enable --now fail2ban
+sudo systemctl status fail2ban
+sudo fail2ban-client status
+sudo fail2ban-client status sshd
+```
 
-fail2ban-client set sshd unbanip IPADDRESS
+Check that the jail is active and that the expected SSH events are visible in the system journal:
 
-------------------Thanks you ------------------
+```sh
+sudo journalctl -u sshd --since today
+sudo journalctl -u ssh --since today
+```
+
+The service may be named `ssh` or `sshd`, and some systems record authentication through a different journal unit. If the jail starts but does not see SSH events, inspect the journal and consult the distribution's Fail2Ban documentation for the correct backend and log source.
+
+## Unban an address
+
+Only unban an address after confirming it is safe to do so:
+
+```sh
+sudo fail2ban-client set sshd unbanip 203.0.113.25
+```
+
+Replace the example address with the address to unban.
+
+## Operational notes
+
+- Keep an existing SSH session open while changing remote access or firewall settings. Confirm a second login works before closing it.
+- Do not add a broad trusted network to `ignoreip` unless you control it; ignored addresses are never banned by this jail.
+- Tune `maxretry`, `findtime`, and `bantime` to match your access patterns. Long bans can affect legitimate users behind shared or changing IP addresses.
+- Fail2Ban complements SSH hardening; use key-based authentication and disable password authentication where appropriate for your environment.
+- Check the installed Fail2Ban version and its packaged action files before changing the firewall action. Firewall backends differ by distribution and release.
