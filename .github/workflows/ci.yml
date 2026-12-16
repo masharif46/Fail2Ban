@@ -93,7 +93,7 @@ jobs:
           sudo install -D -m 0644 "$RUNNER_TEMP/fail2ban-ci/jail.local" /etc/fail2ban/jail.local
 
       - name: Run installer with Nginx jail enabled
-        run: sudo ./scripts/install.sh --enable-services nginx-http-auth
+        run: sudo env GITHUB_ACTIONS=true ./scripts/install.sh --enable-services nginx-http-auth
 
       - name: Verify installation, jails, and safe configuration handling
         run: |
