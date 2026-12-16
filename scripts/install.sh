@@ -177,6 +177,21 @@ restore_file() {
   fi
 }
 
+report_startup_failure() {
+  local details
+  details="$(systemctl status fail2ban --no-pager --full 2>&1 || true)
+$(journalctl -u fail2ban --no-pager -n 40 2>&1 || true)"
+  printf '%s\n' "$details" >&2
+  if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+    details="${details//'%'/'%25'}"
+    details="${details//$'\r'/'%0D'}"
+    details="${details//$'\n'/'%0A'}"
+    details="${details//':'/'%3A'}"
+    details="${details//','/'%2C'}"
+    printf '::error title=Fail2Ban startup diagnostics::%s\n' "$details"
+  fi
+}
+
 if [[ -e "$BASE_DEST" ]]; then
   BASE_EXISTED=1
   BASE_BACKUP="${BASE_DEST}.backup.${BACKUP_SUFFIX}"
@@ -219,7 +234,16 @@ if ! fail2ban-client --test; then
   fail "Fail2Ban configuration is invalid. Review the error above and host-specific log paths."
 fi
 
-systemctl enable fail2ban
-systemctl restart fail2ban
-fail2ban-client status
+if ! systemctl enable fail2ban; then
+  report_startup_failure
+  fail "Could not enable the Fail2Ban service"
+fi
+if ! systemctl restart fail2ban; then
+  report_startup_failure
+  fail "Could not start or restart Fail2Ban"
+fi
+if ! fail2ban-client status; then
+  report_startup_failure
+  fail "Fail2Ban did not respond after startup"
+fi
 info "Fail2Ban is installed and running. Review each enabled jail and its logs before relying on it."
