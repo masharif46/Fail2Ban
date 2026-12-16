@@ -1,5 +1,8 @@
+# Baseline policy for this repository.
+# Installer deploys this file as a drop-in under /etc/fail2ban/jail.d/.
+
 [DEFAULT]
-# Shared ban policy. Adjust for your users and network before deployment.
+# Shared ban policy. Tune for your users, NAT, and operational requirements.
 bantime = 1h
 findtime = 10m
 maxretry = 5
@@ -9,26 +12,5 @@ bantime.maxtime = 1w
 
 [sshd]
 enabled = true
-# The SSH filter has a systemd journal match on supported Fail2Ban packages.
+# Use the system journal for SSH authentication events.
 backend = systemd
-
-# Optional service jails. Enable only services that run on this host.
-# Their logpath/backend defaults come from the distribution's packaged jail.conf.
-
-[postfix]
-enabled = false
-
-[postfix-sasl]
-enabled = false
-
-[dovecot]
-enabled = false
-
-[nginx-http-auth]
-enabled = false
-
-[nginx-botsearch]
-enabled = false
-
-[apache-auth]
-enabled = false

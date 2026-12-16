@@ -1,0 +1,25 @@
+# Optional service jail examples.
+# Copy only after confirming the service is installed and its logs are available.
+# Distribution packages provide default filters, backends, and log paths. Review
+# /etc/fail2ban/jail.conf and the service's logging configuration first.
+
+[postfix]
+enabled = false
+
+[postfix-sasl]
+enabled = false
+
+[dovecot]
+enabled = false
+
+[nginx-http-auth]
+enabled = false
+
+[nginx-botsearch]
+enabled = false
+
+[apache-auth]
+enabled = false
+
+# For Cyrus IMAP, check the installed package's [cyrus-imap] jail.
+# For repeat offenders, review the [recidive] jail and its log source.

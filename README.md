@@ -1,103 +1,59 @@
-# Fail2Ban service protection
+# Fail2Ban Baseline Configuration
 
-This repository provides a starter Fail2Ban policy for Linux servers. Fail2Ban reads authentication or service logs and asks the host firewall to temporarily block source addresses that match a jail's failure rules.
+A small, reviewable baseline for deploying Fail2Ban on systemd-based Linux servers. The repository provides a conservative SSH jail, optional service jail examples, and operator documentation for adapting the configuration to a host's logs and firewall.
 
-The configuration is intended for current systemd based Debian/Ubuntu and RHEL-family installations. As of December 2026, current examples include Debian 13.8, Ubuntu 26.10 and 26.04 LTS, and RHEL, Rocky Linux, and AlmaLinux 10.3. Use your OS vendor's latest supported minor release and updates. See the [Debian release page](https://www.debian.org/releases/), [Ubuntu release list](https://ubuntu.com/project/docs/release-team/list-of-releases/), [RHEL release dates](https://access.redhat.com/kb/3078), [Rocky Linux releases](https://docs.rockylinux.org/releases/), and [AlmaLinux release notes](https://wiki.almalinux.org/release-notes/) for current versions. The configuration uses built-in Fail2Ban filters and the log path/backend defaults shipped by the distribution package; actual support depends on the installed Fail2Ban version and service logging setup.
+Fail2Ban is one layer in a server security program. These files do not replace SSH hardening, application controls, firewall policy, monitoring, or incident response. Review the configuration against your environment before deployment.
 
-## Services covered
+## What is included
 
-- SSH (`sshd`) is enabled in `jail.local`.
-- Postfix SMTP rejection and SMTP AUTH (`postfix`, `postfix-sasl`), Dovecot IMAP/POP3 authentication (`dovecot`), Nginx HTTP authentication and bot search (`nginx-http-auth`, `nginx-botsearch`), and Apache HTTP authentication (`apache-auth`) are present but disabled by default.
-- IMAP is commonly provided by Dovecot; enable the `dovecot` jail for its IMAP/POP3 authentication logs. For Cyrus or another IMAP server, use its matching built-in jail and confirm its log source.
+- **SSH protection:** enabled by default with journal input.
+- **Optional service jails:** examples for Postfix, SMTP AUTH, Dovecot IMAP/POP3, Nginx, and Apache HTTP Server. They remain disabled until explicitly enabled.
+- **Ban policy:** one-hour initial ban, five failures within ten minutes, and escalating repeat bans capped at one week.
+- **Operations guidance:** safe deployment, validation, firewall and proxy considerations, troubleshooting, and unban steps.
 
-Enable only jails for services installed on this host. Filters detect specific events in logs; they do not block all unwanted web traffic or replace application rate limits, firewall policy, or service hardening.
+## Quick start
 
-## Install
-
-Install Fail2Ban from a supported repository for your OS release. Package repository availability can differ, especially on RHEL-family systems; use the vendor or distribution community documentation for the correct repository and installation procedure.
-
-### Debian or Ubuntu
+The installer detects Debian/Ubuntu or a RHEL-compatible OS, installs Fail2Ban with `apt-get` or `dnf`, deploys the SSH baseline as a configuration drop-in, validates the merged configuration, and starts the service. Review the plan first:
 
 ```sh
-sudo apt update
-sudo apt install fail2ban
+./scripts/install.sh --dry-run
+sudo ./scripts/install.sh
 ```
 
-### RHEL family
+The installer does not automatically enable extra repositories on RHEL-family systems. Configure a repository approved for the host if `dnf` cannot find Fail2Ban. It leaves `/etc/fail2ban/jail.local` intact; that file and later local drop-ins can override the baseline.
+
+To enable optional jails during installation, pass only services running on this host. For example:
 
 ```sh
-sudo dnf install fail2ban
+sudo ./scripts/install.sh --enable-services postfix-sasl,dovecot,nginx-http-auth
 ```
 
-If the package is not available, enable only a repository supported for that exact OS release. Ensure the system firewall is active and that Fail2Ban's packaged firewall action matches the firewall manager already used by the host. Do not run competing firewall managers.
+The installer uses the OS package's log path and backend defaults. Check that the actual service logs are available before enabling a jail. See [Operations](docs/operations.md) for manual deployment, supported options, and recovery guidance.
 
-## Configure
+## Configuration
 
-Review `jail.local`, then copy it as a local override:
+| File | Purpose |
+|---|---|
+| [`jail.local`](jail.local) | Baseline ban policy and enabled SSH jail. |
+| [`profiles/services.local.example`](profiles/services.local.example) | Optional, disabled-by-default service jail examples. |
+| [`scripts/install.sh`](scripts/install.sh) | OS detection, package installation, configuration deployment, and validation. |
+| [`docs/platform-support.md`](docs/platform-support.md) | OS release references, service coverage, and logging notes. |
+| [`docs/operations.md`](docs/operations.md) | Deployment, validation, troubleshooting, and operational guidance. |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Expectations for proposed configuration changes. |
+| [`SECURITY.md`](SECURITY.md) | Security reporting and deployment cautions. |
+| [`CHANGELOG.md`](CHANGELOG.md) | Project change history. |
 
-```sh
-sudo install -m 0644 jail.local /etc/fail2ban/jail.local
-```
+## Platform scope
 
-Back up an existing `/etc/fail2ban/jail.local` before replacing it and retain any local settings you need. The sample leaves optional service jails disabled. Enable one by changing its `enabled` value to `true`; for example, enable `[dovecot]` only when Dovecot is installed and its authentication logs are available to Fail2Ban.
+The baseline targets current systemd-based Debian/Ubuntu and RHEL-family systems. Release examples and vendor lifecycle links are maintained in [Platform support](docs/platform-support.md). The repository uses each distribution's packaged Fail2Ban filters, log defaults, and firewall actions; it does not claim that every OS image or service configuration has been tested.
 
-The optional jails use the log paths and backends from the distribution's packaged `/etc/fail2ban/jail.conf`. These defaults commonly point to different files on Debian/Ubuntu and RHEL-family systems. If the jail reports a missing log file or does not detect failures, inspect the effective settings and the service's actual logs before enabling it:
+## Before production use
 
-```sh
-sudo fail2ban-client -d
-sudo journalctl -u fail2ban --since today
-```
+- Verify the installed Fail2Ban version supports the configured options.
+- Confirm the active firewall manager and Fail2Ban action, including IPv6 behavior.
+- Confirm each jail reads the real service logs and recognizes the failure format.
+- For proxied services, make sure logs identify the actual client address; otherwise a ban may block a proxy or many legitimate users.
+- Keep a recovery session open while changing SSH or firewall settings.
+- Review bans and false positives after rollout.
 
-For file-backed logs, check the paths in the packaged jail configuration and the service's own logging configuration. For journal-backed services, use a filter/backend combination supported by your installed Fail2Ban package. Avoid copying a log path from another OS family without confirming that the file exists.
-
-## Start and verify
-
-Keep an existing remote SSH session open while changing firewall or Fail2Ban settings. Install the configuration, then start and inspect Fail2Ban:
-
-```sh
-sudo systemctl enable --now fail2ban
-sudo systemctl status fail2ban
-sudo fail2ban-client status
-sudo fail2ban-client status sshd
-```
-
-After enabling an optional jail, verify that it appears in `sudo fail2ban-client status`, then inspect the jail's status and logs. For example:
-
-```sh
-sudo fail2ban-client status dovecot
-sudo journalctl -u dovecot --since today
-sudo journalctl -u postfix --since today
-sudo journalctl -u nginx --since today
-sudo journalctl -u httpd --since today
-sudo journalctl -u apache2 --since today
-```
-
-Unit names differ by OS and service. Services may log to files instead of the journal. Confirm the log source before relying on a jail.
-
-## Available jails
-
-Fail2Ban packages ship many more filters. Discover those installed on this host with:
-
-```sh
-ls /etc/fail2ban/filter.d
-```
-
-Common additional jails include `recidive` for repeat bans and service-specific filters for FTP, mail, DNS, VPN, and web applications. Read the corresponding filter and packaged jail configuration before enabling one. Avoid jails that block normal requests based only on broad bot or request patterns unless you have reviewed their matching behavior.
-
-## Unban an address
-
-Only unban an address after confirming it is safe to do so:
-
-```sh
-sudo fail2ban-client set sshd unbanip 203.0.113.25
-```
-
-Replace the example address and jail name as needed.
-
-## Operational notes
-
-- Do not add a broad or shared network to `ignoreip` unless you control it; ignored addresses are exempt from bans.
-- The sample starts at a one-hour ban and increases repeat bans up to one week. Tune `bantime`, `findtime`, and `maxretry` to suit your environment.
-- Confirm the firewall action and active firewall backend on the target OS. Fail2Ban uses the action configured by the installed package unless overridden.
-- Use SSH keys and disable password authentication where practical. Fail2Ban complements secure service configuration; it does not replace it.
-- Validate new jails with real service logs and review bans for false positives before relying on them in production.
+See [Operations](docs/operations.md) for detailed deployment and troubleshooting steps. Contributions should follow [CONTRIBUTING.md](CONTRIBUTING.md).

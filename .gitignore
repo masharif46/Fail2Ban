@@ -1,0 +1,6 @@
+# Editor and operating-system files
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
