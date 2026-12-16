@@ -14,6 +14,8 @@ The baseline is designed for systemd-based Debian/Ubuntu and RHEL-family systems
 
 These are release references, not a claim that this repository has been tested on every image, architecture, kernel, or package build. OS and Fail2Ban versions change; check vendor lifecycle and repository guidance before deployment.
 
+The CI workflow runs the complete installer on Ubuntu 24.04 and 26.04. It checks OS detection in dry-run mode on Debian 13, Ubuntu 26.04, and AlmaLinux 10; it does not install Fail2Ban on an RPM-family runner.
+
 - [Debian releases](https://www.debian.org/releases/)
 - [Ubuntu release list](https://ubuntu.com/project/docs/release-team/list-of-releases/)
 - [RHEL release dates](https://access.redhat.com/kb/3078)

@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-readonly SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-readonly BASE_CONFIG="${SCRIPT_DIR}/jail.local"
-readonly SERVICES_PROFILE="/etc/fail2ban/jail.d/60-fail2ban-baseline-services.local"
-readonly BASE_DEST="/etc/fail2ban/jail.d/10-fail2ban-baseline.conf"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly SCRIPT_DIR
+BASE_CONFIG="${SCRIPT_DIR}/jail.local"
+readonly BASE_CONFIG
+SERVICES_PROFILE="/etc/fail2ban/jail.d/60-fail2ban-baseline-services.local"
+readonly SERVICES_PROFILE
+BASE_DEST="/etc/fail2ban/jail.d/10-fail2ban-baseline.conf"
+readonly BASE_DEST
 
 DRY_RUN=0
 SERVICES_CSV=""

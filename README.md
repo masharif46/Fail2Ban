@@ -57,3 +57,7 @@ The baseline targets current systemd-based Debian/Ubuntu and RHEL-family systems
 - Review bans and false positives after rollout.
 
 See [Operations](docs/operations.md) for detailed deployment and troubleshooting steps. Contributions should follow [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Continuous integration
+
+The [GitHub Actions workflow](.github/workflows/ci.yml) checks Bash syntax and ShellCheck, exercises dry-run OS detection on Debian 13, Ubuntu 26.04, and AlmaLinux 10, and runs the installer end to end on Ubuntu 24.04 and 26.04 with an Nginx jail. The RPM path receives OS-detection coverage; package installation is exercised on Ubuntu runners.

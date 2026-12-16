@@ -1,0 +1,107 @@
+name: Installer CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Shell syntax and lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes shellcheck
+
+      - name: Check Bash syntax
+        run: bash -n scripts/install.sh
+
+      - name: Run ShellCheck
+        run: shellcheck scripts/install.sh
+
+      - name: Exercise installer dry-run
+        run: ./scripts/install.sh --dry-run
+
+  os-detection:
+    name: OS detection (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debian 13
+            image: debian:13
+            expected_manager: apt-get
+          - name: Ubuntu 26.04
+            image: ubuntu:26.04
+            expected_manager: apt-get
+          - name: AlmaLinux 10
+            image: almalinux:10
+            expected_manager: dnf
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check detected package manager
+        env:
+          IMAGE: ${{ matrix.image }}
+          EXPECTED_MANAGER: ${{ matrix.expected_manager }}
+        run: |
+          set -euo pipefail
+          output="$(docker run --rm --volume "$GITHUB_WORKSPACE:/workspace:ro" "$IMAGE" bash /workspace/scripts/install.sh --dry-run)"
+          printf '%s\n' "$output"
+          grep -F "Package manager: $EXPECTED_MANAGER" <<< "$output"
+
+  installer-integration:
+    name: Full installer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Nginx for optional-jail integration
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes nginx
+          sudo systemctl enable --now nginx
+          sudo test -f /var/log/nginx/error.log
+
+      - name: Seed prior configuration to exercise backup and preservation
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fail2ban-ci"
+          printf '[DEFAULT]\n# CI pre-existing baseline sentinel\nmaxretry = 4\n' > "$RUNNER_TEMP/fail2ban-ci/baseline.conf"
+          printf '[DEFAULT]\n# CI site override sentinel\nmaxretry = 9\n' > "$RUNNER_TEMP/fail2ban-ci/jail.local"
+          sudo install -D -m 0644 "$RUNNER_TEMP/fail2ban-ci/baseline.conf" /etc/fail2ban/jail.d/10-fail2ban-baseline.conf
+          sudo install -D -m 0644 "$RUNNER_TEMP/fail2ban-ci/jail.local" /etc/fail2ban/jail.local
+
+      - name: Run installer with Nginx jail enabled
+        run: sudo ./scripts/install.sh --enable-services nginx-http-auth
+
+      - name: Verify installation, jails, and safe configuration handling
+        run: |
+          set -euo pipefail
+          sudo systemctl is-active --quiet fail2ban
+          sudo fail2ban-client status sshd
+          sudo fail2ban-client status nginx-http-auth
+          sudo cmp "$RUNNER_TEMP/fail2ban-ci/jail.local" /etc/fail2ban/jail.local
+          backup="$(sudo find /etc/fail2ban/jail.d -maxdepth 1 -type f -name '10-fail2ban-baseline.conf.backup.*' -print -quit)"
+          test -n "$backup"
+          sudo grep -F 'CI pre-existing baseline sentinel' "$backup"
